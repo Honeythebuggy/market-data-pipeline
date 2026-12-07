@@ -84,6 +84,11 @@ print(result.validation_report)
 # On a later run, only fetch what's new since the last stored date
 result = pipeline.run_incremental("AAPL", end_date="2024-06-01")
 print(f"Skipped (already current): {result.skipped}, new rows: {result.rows_stored}")
+
+prices = pipeline.query_prices("AAPL", start_date="2024-01-01", end_date="2024-06-01")
+print(prices)
+
+pipeline.close()
 ```
 
 To use real market data instead of synthetic data, swap the fetcher:

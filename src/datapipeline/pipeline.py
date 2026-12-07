@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 
+import pandas as pd
+
 from .fetch import Fetcher
 from .storage import create_schema, get_latest_stored_date, upsert_prices
 from .validate import ValidationReport, validate_and_clean
@@ -32,6 +34,23 @@ class DataPipeline:
 
     def close(self) -> None:
         self._conn.close()
+
+    def __enter__(self) -> "DataPipeline":
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        self.close()
+
+    def query_prices(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """Return stored prices through the pipeline's public API."""
+        from .storage import query_prices
+
+        return query_prices(self._conn, symbol, start_date, end_date)
 
     def run(self, symbol: str, start_date: str, end_date: str) -> PipelineRunResult:
         """Fetches, validates, and stores data for a symbol over an explicit date range."""
@@ -62,12 +81,9 @@ class DataPipeline:
             start_date = (datetime.strptime(latest_stored, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
             if start_date > end_date:
                 # Already fully up to date — nothing new to fetch.
-                empty_report = validate_and_clean(
-                    self.fetcher.fetch(symbol, end_date, end_date)
-                )[1]
                 return PipelineRunResult(
                     symbol=symbol, rows_fetched=0, rows_stored=0,
-                    validation_report=empty_report,
+                    validation_report=ValidationReport(rows_in=0, rows_out=0),
                     skipped=True,
                 )
 

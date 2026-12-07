@@ -6,39 +6,35 @@ the second run only fetches the new gap rather than the whole history.
 Run with: python examples/run_pipeline.py
 """
 
-import os
+from pathlib import Path
 
-from datapipeline import DataPipeline, SyntheticFetcher, query_prices
+from datapipeline import DataPipeline, SyntheticFetcher
 
 
 def main():
-    db_path = "examples/prices.db"
-    if os.path.exists(db_path):
-        os.remove(db_path)  # start fresh for a clean demo run
+    db_path = Path(__file__).resolve().parent / "prices.db"
+    db_path.unlink(missing_ok=True)
 
-    pipeline = DataPipeline(fetcher=SyntheticFetcher(seed=42), db_path=db_path)
+    with DataPipeline(fetcher=SyntheticFetcher(seed=42), db_path=str(db_path)) as pipeline:
+        print("=== First run: full backfill for AAPL and MSFT ===")
+        for symbol in ["AAPL", "MSFT"]:
+            result = pipeline.run(symbol, "2023-01-01", "2023-12-31")
+            print(f"\n{symbol}:")
+            print(f"  Rows fetched: {result.rows_fetched}")
+            print(f"  Rows stored:  {result.rows_stored}")
+            print(f"  {result.validation_report}")
 
-    print("=== First run: full backfill for AAPL and MSFT ===")
-    for symbol in ["AAPL", "MSFT"]:
-        result = pipeline.run(symbol, "2023-01-01", "2023-12-31")
-        print(f"\n{symbol}:")
-        print(f"  Rows fetched: {result.rows_fetched}")
-        print(f"  Rows stored:  {result.rows_stored}")
-        print(f"  {result.validation_report}")
+        print("\n=== Second run: incremental update (should skip, already current) ===")
+        result = pipeline.run_incremental("AAPL", "2023-12-29")
+        print(f"AAPL: skipped={result.skipped}, rows_fetched={result.rows_fetched}")
 
-    print("\n=== Second run: incremental update (should skip, already current) ===")
-    result = pipeline.run_incremental("AAPL", "2023-12-29")  # last trading day already stored
-    print(f"AAPL: skipped={result.skipped}, rows_fetched={result.rows_fetched}")
+        print("\n=== Third run: incremental update with a later end date (fetches only the new gap) ===")
+        result = pipeline.run_incremental("AAPL", "2024-01-31")
+        print(f"AAPL: skipped={result.skipped}, rows_fetched={result.rows_fetched}, rows_stored={result.rows_stored}")
 
-    print("\n=== Third run: incremental update with a later end date (fetches only the new gap) ===")
-    result = pipeline.run_incremental("AAPL", "2024-01-31")
-    print(f"AAPL: skipped={result.skipped}, rows_fetched={result.rows_fetched}, rows_stored={result.rows_stored}")
-
-    print("\n=== Querying stored data ===")
-    df = query_prices(pipeline._conn, "AAPL", start_date="2024-01-01", end_date="2024-01-10")
-    print(df.to_string(index=False))
-
-    pipeline.close()
+        print("\n=== Querying stored data ===")
+        df = pipeline.query_prices("AAPL", start_date="2024-01-01", end_date="2024-01-10")
+        print(df.to_string(index=False))
 
 
 if __name__ == "__main__":

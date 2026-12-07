@@ -59,3 +59,29 @@ def test_incremental_run_skips_when_already_up_to_date(pipeline):
 
     assert result.skipped is True
     assert result.rows_stored == 0
+
+
+def test_incremental_skip_does_not_call_fetcher(pipeline, monkeypatch):
+    pipeline.run("TEST", "2024-01-01", "2024-01-31")
+
+    def unexpected_fetch(*args, **kwargs):
+        raise AssertionError("skip should not call the fetcher")
+
+    monkeypatch.setattr(pipeline.fetcher, "fetch", unexpected_fetch)
+
+    result = pipeline.run_incremental("TEST", "2024-01-31")
+
+    assert result.skipped is True
+    assert result.rows_fetched == 0
+
+
+def test_pipeline_public_query_method(pipeline):
+    pipeline.run("TEST", "2024-01-01", "2024-01-31")
+
+    result = pipeline.query_prices(
+        "TEST",
+        start_date="2024-01-02",
+        end_date="2024-01-03",
+    )
+
+    assert len(result) == 2
