@@ -15,7 +15,9 @@ things that a one-off script usually skips:
    impossible values (a high lower than a low), or single-day price
    jumps large enough to suggest a data error rather than a real market
    move. This pipeline checks for all of these explicitly and reports
-   what it found and fixed.
+   what it found and fixed. It also checks required columns, date and
+   numeric values, drops rows with missing required fields, and rejects
+   malformed non-missing values.
 2. **Persistent, queryable storage** — data is stored in a proper SQL
    database with a primary key on (symbol, date), not overwritten CSV
    files, so historical data accumulates safely over time.

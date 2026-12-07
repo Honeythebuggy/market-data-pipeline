@@ -112,7 +112,10 @@ class YahooFinanceFetcher(Fetcher):
                 "Install it with: pip install yfinance"
             ) from exc
 
-        raw = yf.download(symbol, start=start_date, end=end_date, progress=False)
+        exclusive_end = (
+            datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
+        ).strftime("%Y-%m-%d")
+        raw = yf.download(symbol, start=start_date, end=exclusive_end, progress=False)
         if raw.empty:
             return pd.DataFrame(columns=["date", "open", "high", "low", "close", "volume"])
 

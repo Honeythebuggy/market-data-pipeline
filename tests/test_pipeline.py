@@ -5,6 +5,7 @@ deterministic and require no network access.
 
 import os
 
+import pandas as pd
 import pytest
 
 from datapipeline import DataPipeline, SyntheticFetcher, query_prices
@@ -24,6 +25,28 @@ def test_run_fetches_validates_and_stores_data(pipeline):
     assert result.rows_fetched > 0
     assert result.rows_stored == result.rows_fetched
     assert result.symbol == "TEST"
+
+
+def test_run_reports_and_stores_only_complete_rows(pipeline, monkeypatch):
+    raw_data = pd.DataFrame(
+        [
+            ["2024-01-01", 100, 102, 99, 101, 1000],
+            ["2024-01-02", 101, None, 100, 102, 1100],
+        ],
+        columns=["date", "open", "high", "low", "close", "volume"],
+    )
+    monkeypatch.setattr(
+        pipeline.fetcher,
+        "fetch",
+        lambda symbol, start_date, end_date: raw_data,
+    )
+
+    result = pipeline.run("TEST", "2024-01-01", "2024-01-02")
+
+    assert result.rows_fetched == 2
+    assert result.rows_stored == 1
+    assert result.validation_report.missing_data_rows_removed == 1
+    assert len(pipeline.query_prices("TEST")) == 1
 
 
 def test_run_is_idempotent_on_rerun(pipeline):

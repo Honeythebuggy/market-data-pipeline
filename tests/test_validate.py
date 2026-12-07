@@ -79,5 +79,75 @@ def test_large_price_jump_is_flagged_but_not_removed():
 
 def test_missing_required_column_raises_error():
     df = pd.DataFrame({"date": ["2024-01-01"], "open": [100]})  # missing high/low/close/volume
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="missing required columns"):
+        validate_and_clean(df)
+
+
+def test_non_dataframe_input_raises_type_error():
+    with pytest.raises(TypeError, match="pandas DataFrame"):
+        validate_and_clean([["2024-01-01", 100, 102, 99, 101, 1000]])
+
+
+def test_duplicate_column_names_raise_error():
+    df = pd.DataFrame(
+        [["2024-01-01", 100, 102, 99, 101, 1000, 1000]],
+        columns=["date", "open", "high", "low", "close", "volume", "volume"],
+    )
+
+    with pytest.raises(ValueError, match="duplicate columns"):
+        validate_and_clean(df)
+
+
+def test_invalid_date_raises_error():
+    df = make_df([["not-a-date", 100, 102, 99, 101, 1000]])
+
+    with pytest.raises(ValueError, match="invalid dates"):
+        validate_and_clean(df)
+
+
+def test_non_numeric_price_raises_error():
+    df = make_df([["2024-01-01", "unknown", 102, 99, 101, 1000]])
+
+    with pytest.raises(ValueError, match="non-numeric values in 'open'"):
+        validate_and_clean(df)
+
+
+def test_non_finite_numeric_value_raises_error():
+    df = make_df([["2024-01-01", float("inf"), 102, 99, 101, 1000]])
+
+    with pytest.raises(ValueError, match="non-finite values in 'open'"):
+        validate_and_clean(df)
+
+
+def test_rows_with_missing_required_values_are_removed_and_reported():
+    df = make_df([
+        ["2024-01-01", 100, None, 99, 101, 1000],
+        ["2024-01-02", 101, 103, 100, 102, 1100],
+    ])
+
+    cleaned, report = validate_and_clean(df)
+
+    assert len(cleaned) == 1
+    assert cleaned["date"].iloc[0] == pd.Timestamp("2024-01-02")
+    assert report.missing_data_rows_removed == 1
+    assert report.rows_in == 2
+    assert report.rows_out == 1
+
+
+def test_row_with_missing_date_is_removed_and_reported():
+    df = make_df([
+        [None, 100, 102, 99, 101, 1000],
+        ["2024-01-02", 101, 103, 100, 102, 1100],
+    ])
+
+    cleaned, report = validate_and_clean(df)
+
+    assert len(cleaned) == 1
+    assert report.missing_data_rows_removed == 1
+
+
+def test_non_integer_volume_raises_error():
+    df = make_df([["2024-01-01", 100, 102, 99, 101, 1000.5]])
+
+    with pytest.raises(ValueError, match="non-integer values in 'volume'"):
         validate_and_clean(df)
